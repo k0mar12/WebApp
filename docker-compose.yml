@@ -1,0 +1,155 @@
+services:
+  #Postgres service
+  postgres:
+    image: 'postgres:18-alpine3.23'
+    platform: 'linux/amd64'
+    container_name: '${DOCKER_PREFIX}_postgres'
+    restart: always
+    ports:
+      - '${DB_OUTSIDE_PORT}:5432'
+    tty: true
+    volumes:
+      - './.docker/data/postgres:/var/lib/postgresql'
+      - './.docker/etc/postgres:/etc/postgresql:ro'
+    environment:
+      POSTGRES_USER: '${DB_USERNAME}'
+      POSTGRES_PASSWORD: '${DB_PASSWORD}'
+      POSTGRES_DB: '${DB_DATABASE}'
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+    networks:
+      - application
+
+  #Redis service
+  redis:
+    image: 'redis:alpine'
+    container_name: '${DOCKER_PREFIX}_redis'
+    restart: always
+    volumes:
+      - './.docker/data/redis:/data'
+    ports:
+      - '${REDIS_OUTSIDE_PORT}:6379'
+    command: >
+      redis-server
+      --appendonly yes
+      --save 60 1
+    networks:
+      - application
+
+  #Certbot service
+  certbot:
+    image: 'certbot/certbot'
+    container_name: '${DOCKER_PREFIX}_certbot'
+    volumes:
+      - './.docker/etc/letsencrypt:/etc/letsencrypt'
+      - './.docker/var/domains/certs:/var/domains/certs'
+    profiles: ["certbot"]
+    depends_on:
+      - nginx
+    networks:
+      - application
+
+  #Nginx service
+  nginx:
+    image: 'nginx:1.31.10-alpine'
+    restart: always
+    container_name: '${DOCKER_PREFIX}_nginx'
+    ports:
+      - '${NGINX_HOST_HTTP_PORT}:80'
+      - '${NGINX_HOST_HTTPS_PORT}:443'
+    environment:
+      - APP_DOMAIN=${APP_DOMAIN}
+      - APP_SERVER_DOMAIN=${APP_SERVER_DOMAIN}
+      - APP_CLIENT_DOMAIN=${APP_CLIENT_DOMAIN}
+    volumes:
+      - './src:/var/www'
+      - './.docker/etc/letsencrypt:/etc/letsencrypt'
+      - './.docker/var/domains/certs:/var/domains/certs'
+      - './.docker/etc/nginx/nginx.conf:/etc/nginx/nginx.conf'
+      - './.docker/etc/nginx/settings:/etc/nginx/settings'
+      - './.docker/etc/nginx/templates/${NGINX_SECURE}:/etc/nginx/templates'
+      - './.docker/var/log/nginx:/var/log/nginx'
+    depends_on:
+      - server
+      - client
+    networks:
+      application:
+        aliases:
+          - ${APP_SERVER_DOMAIN}
+          - ${APP_CLIENT_DOMAIN}
+
+  #Laravel server service
+  server:
+    &server
+    build:
+      context: './src/server'
+      args:
+        APP_ENV: '${APP_ENV}'
+        APP_UID: '${APP_UID}'
+        APP_GID: '${APP_GID}'
+    container_name: '${DOCKER_PREFIX}_server'
+    restart: always
+    working_dir: '/var/www/server'
+    environment:
+      ROLE: 'application'
+      ENV: '${APP_ENV}'
+    volumes:
+      - './src/server:/var/www/server'
+      - '/var/www/server/vendor'
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - application
+
+  #Scheduler service for server
+  scheduler:
+    <<: *server
+    container_name: '${DOCKER_PREFIX}_scheduler'
+    restart: always
+    environment:
+      ROLE: 'scheduler'
+      ENV: '${APP_ENV}'
+    entrypoint: 'entrypoint-service.sh'
+    depends_on:
+      - server
+
+  #Scheduler service for server
+  horizon:
+    <<: *server
+    container_name: '${DOCKER_PREFIX}_horizon'
+    restart: always
+    environment:
+      ROLE: 'horizon'
+      ENV: '${APP_ENV}'
+    entrypoint: 'entrypoint-service.sh'
+    depends_on:
+      - server
+
+  client:
+    build:
+      context: './src/client'
+      args:
+        APP_UID: '${APP_UID}'
+        APP_GID: '${APP_GID}'
+    container_name: '${DOCKER_PREFIX}_client'
+    restart: always
+    working_dir: '/var/www/client'
+    volumes:
+      - './src/client:/var/www/client'
+      - '/var/www/client/node_modules'
+    environment:
+      APP_ENV: '${APP_ENV}'
+      API_HOST: '${APP_SERVER_URL}'
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+    depends_on:
+      - server
+    networks:
+      - application
+
+networks:
+  application:
+    driver: bridge

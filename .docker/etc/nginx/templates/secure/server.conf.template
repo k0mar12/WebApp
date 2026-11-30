@@ -1,0 +1,85 @@
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+
+    server_name www.${APP_SERVER_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/privkey.pem;
+
+    include settings/ssl/default.conf;
+
+    rewrite ^(.*) https://${APP_SERVER_DOMAIN}$1 permanent;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+
+    server_name www.${APP_SERVER_DOMAIN};
+
+    location ~ /.well-known/acme-challenge {
+        allow all;
+        root /var/domains/certs;
+    }
+
+    location / {
+        rewrite ^ https://$host$request_uri? permanent;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+
+    server_name ${APP_SERVER_DOMAIN};
+
+    location ~ /.well-known/acme-challenge {
+        allow all;
+        root /var/domains/certs;
+    }
+
+    location / {
+        rewrite ^ https://$host$request_uri? permanent;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+
+    server_name ${APP_SERVER_DOMAIN};
+
+    root /var/www/server/public;
+    index index.php;
+
+    ssl_certificate /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/privkey.pem;
+
+    include settings/ssl/default.conf;
+
+    add_header Content-Security-Policy "img-src 'self' *.${APP_DOMAIN} blob: data:; default-src 'self' *.${APP_DOMAIN} *.googletagmanager.com *.google-analytics.com data: 'unsafe-eval' 'unsafe-inline'" always;
+
+    include settings/headers/default.conf;
+
+    location ~ ^(.+)/$ {
+        return 301 $1$is_args$args;
+    }
+
+    location / {
+         try_files $uri $uri/ /index.php$is_args$args;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    location ~ \.php$ {
+        try_files $uri /index.php =404;
+        fastcgi_pass laravel:9000;
+        include settings/fastcgi/default.conf;
+    }
+
+    location ~ /\.ht {
+        deny all;
+    }
+}

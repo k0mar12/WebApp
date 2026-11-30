@@ -1,0 +1,6 @@
+.idea/*
+.deploy/*
+.docker/data/*
+.docker/var/*
+
+.env

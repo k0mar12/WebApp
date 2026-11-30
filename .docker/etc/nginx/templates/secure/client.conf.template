@@ -1,0 +1,76 @@
+include settings/maps/expires.conf;
+include settings/maps/connection.conf;
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+
+    server_name www.${APP_CLIENT_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/privkey.pem;
+
+    include settings/ssl/default.conf;
+
+    rewrite ^(.*) https://${APP_CLIENT_DOMAIN}$1 permanent;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+
+    server_name www.${APP_CLIENT_DOMAIN};
+
+    location ~ /.well-known/acme-challenge {
+        allow all;
+        root /var/domains/certs;
+    }
+
+    location / {
+        rewrite ^ https://$host$request_uri? permanent;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+
+    server_name ${APP_CLIENT_DOMAIN};
+
+    location ~ /.well-known/acme-challenge {
+        allow all;
+        root /var/domains/certs;
+    }
+
+    location / {
+        rewrite ^ https://$host$request_uri? permanent;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+
+    server_name ${APP_CLIENT_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_CLIENT_DOMAIN}/privkey.pem;
+
+    include settings/ssl/default.conf;
+
+    include settings/headers/default.conf;
+
+    charset utf-8;
+
+    include settings/gzip/default.conf;
+
+    location / {
+        expires $expires;
+        proxy_pass http://client:3000;
+
+        include settings/proxy/headers/default.conf;
+        include settings/proxy/headers/protocol-force-ssl.conf;
+        include settings/proxy/headers/socket.conf;
+        include settings/proxy/frontend.conf;
+    }
+}
