@@ -14,6 +14,10 @@ build-server:
 build-client:
 	docker compose build client
 
+rebuild-client:
+	docker compose build client
+	docker compose up -d --no-deps --force-recreate --renew-anon-volumes client
+
 #Up application
 up:
 	docker compose --compatibility up -d --remove-orphans

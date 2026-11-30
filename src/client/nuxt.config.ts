@@ -4,6 +4,14 @@ export default defineNuxtConfig({
 
   devtools: { enabled: true },
 
+  app: {
+    head: {
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' }
+      ]
+    },
+  },
+
   vite: {
     server: {
       allowedHosts: true,
@@ -11,5 +19,14 @@ export default defineNuxtConfig({
         clientPort: process.env.HMR_CLIENT_PORT
       }
     }
-  }
+  },
+
+  css: [
+    '~/assets/main/scss/app.scss'
+  ],
+
+  modules: [
+    '@nuxtjs/tailwindcss'
+  ],
+
 })
