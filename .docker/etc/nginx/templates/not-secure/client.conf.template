@@ -31,31 +31,8 @@ server {
         include settings/proxy/headers/socket.conf;
         include settings/proxy/frontend.conf;
     }
-}
 
-server {
-    listen 4321;
-    listen [::]:4321;
-
-    server_name ${APP_CLIENT_DOMAIN};
-
-    charset utf-8;
-
-    include settings/headers/default.conf;
-    include settings/gzip/default.conf;
-
-    location ~ /.well-known/acme-challenge {
-        allow all;
-        root /var/domains/certs;
-    }
-
-    location / {
-        expires $expires;
-        proxy_pass http://client:3000;
-
-        include settings/proxy/headers/default.conf;
-        include settings/proxy/headers/protocol.conf;
-        include settings/proxy/headers/socket.conf;
-        include settings/proxy/frontend.conf;
+    location /api {
+        proxy_pass http://${APP_SERVER_DOMAIN}/api;
     }
 }
